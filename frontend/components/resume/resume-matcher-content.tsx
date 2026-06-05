@@ -12,15 +12,55 @@ import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { useAuth } from "@/context/auth-context"
+import { toast } from "@/hooks/use-toast"
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001"
 
 type MatchResult = {
   score: number
+  breakdown?: ScoreBreakdown
   assessment: string
   suggestions: string[]
   missingSkills: string[]
   strengths: string[]
+}
+
+type ScoreBreakdown = {
+  semantic: number
+  skills: number
+  experience: number
+  keywords: number
+  education: number
+  seniority: number
+}
+
+function getResumeMatcherErrorMessage(raw: unknown): string {
+  const msg = raw instanceof Error ? raw.message : String(raw ?? '')
+  const normalized = msg.toLowerCase()
+
+  if (!normalized) return "Something went wrong. Please try again."
+
+  if (normalized.includes("streaming not supported")) {
+    return "Your browser does not support streaming. Please try again."
+  }
+
+  if (normalized.includes("failed to upload resume") || normalized.includes("failed to upload")) {
+    return "Could not upload your resume. Please try again."
+  }
+
+  if (normalized.includes("failed to match job") || normalized.includes("failed to match")) {
+    return "We couldn’t generate the match results. Please try again."
+  }
+
+  if (normalized.includes("failed to re-index") || normalized.includes("re-index")) {
+    return "Could not re-index your resume. Please try again."
+  }
+
+  if (normalized.includes("please upload a pdf file")) {
+    return "Please upload a PDF file."
+  }
+
+  return "Something went wrong. Please try again."
 }
 
 function isPdf(file: File) {
@@ -68,6 +108,11 @@ export function ResumeMatcherContent() {
       setIsResumeIndexed(false)
     } else if (droppedFile) {
       setError("Please upload a PDF file.")
+      toast({
+        variant: "destructive",
+        title: "PDF required",
+        description: "Please upload a PDF file.",
+      })
     }
   }, [])
 
@@ -80,6 +125,11 @@ export function ResumeMatcherContent() {
       setIsResumeIndexed(false)
     } else if (next) {
       setError("Please upload a PDF file.")
+      toast({
+        variant: "destructive",
+        title: "PDF required",
+        description: "Please upload a PDF file.",
+      })
     }
   }
 
@@ -150,6 +200,7 @@ export function ResumeMatcherContent() {
               setStatusText("Generating improvement suggestions...")
               setResults({
                 score: parsed.score,
+                breakdown: parsed.breakdown,
                 assessment: "",
                 suggestions: [],
                 missingSkills: [],
@@ -162,6 +213,7 @@ export function ResumeMatcherContent() {
             if (parsed.type === "done") {
               setResults({
                 score: parsed.data.score ?? 0,
+                breakdown: parsed.data.breakdown,
                 assessment: parsed.data.assessment ?? "",
                 suggestions: Array.isArray(parsed.data.suggestions) ? parsed.data.suggestions : [],
                 missingSkills: Array.isArray(parsed.data.missingSkills) ? parsed.data.missingSkills : [],
@@ -178,7 +230,13 @@ export function ResumeMatcherContent() {
         }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong")
+      const safeMessage = getResumeMatcherErrorMessage(err)
+      setError(safeMessage)
+      toast({
+        variant: "destructive",
+        title: "Could not complete match",
+        description: safeMessage,
+      })
     } finally {
       setIsAnalyzing(false)
       setStatusText("")
@@ -209,7 +267,13 @@ export function ResumeMatcherContent() {
       setIsResumeIndexed(true)
       setError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to re-index")
+      const safeMessage = getResumeMatcherErrorMessage(err)
+      setError(safeMessage)
+      toast({
+        variant: "destructive",
+        title: "Could not re-index",
+        description: safeMessage,
+      })
     } finally {
       setIsAnalyzing(false)
       setStatusText("")
@@ -227,6 +291,18 @@ export function ResumeMatcherContent() {
     if (score >= 60) return "Good Match"
     if (score >= 40) return "Moderate Match"
     return "Low Match"
+  }
+
+  const getBreakdownItems = (breakdown?: ScoreBreakdown) => {
+    if (!breakdown) return []
+    return [
+      { label: "Semantic", value: breakdown.semantic },
+      { label: "Skills", value: breakdown.skills },
+      { label: "Experience", value: breakdown.experience },
+      { label: "Keywords", value: breakdown.keywords },
+      { label: "Education", value: breakdown.education },
+      { label: "Seniority", value: breakdown.seniority },
+    ]
   }
 
   return (
@@ -441,6 +517,25 @@ export function ResumeMatcherContent() {
                         <p className="text-lg font-bold text-emerald-400">{results.strengths.length}</p>
                         <p className="text-xs text-[#64748b]">Strengths</p>
                       </div>
+                    </div>
+                  )}
+
+                  {results.breakdown && (
+                    <div className="grid gap-3 border-t border-[rgba(255,255,255,0.06)] pt-4 sm:grid-cols-2">
+                      {getBreakdownItems(results.breakdown).map((item) => (
+                        <div key={item.label} className="space-y-1">
+                          <div className="flex items-center justify-between gap-3 text-xs">
+                            <span className="font-medium text-[#cbd5e1]">{item.label}</span>
+                            <span className={getScoreColor(item.value)}>{item.value}%</span>
+                          </div>
+                          <div className="h-1.5 overflow-hidden rounded-full bg-[rgba(255,255,255,0.08)]">
+                            <div
+                              className="h-full rounded-full bg-[#3b82f6] transition-all duration-700"
+                              style={{ width: `${Math.max(0, Math.min(100, item.value))}%` }}
+                            />
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>

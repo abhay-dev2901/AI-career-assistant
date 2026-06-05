@@ -4,6 +4,8 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/context/auth-context'
+import { toast } from '@/hooks/use-toast'
+import { getAuthToastMessage } from '@/lib/auth-toast-messages'
 import { GradientBackground } from '@/components/auth/gradient-background'
 import { AuthCard } from '@/components/auth/auth-card'
 import { SocialButton } from '@/components/auth/social-button'
@@ -16,7 +18,6 @@ export default function SignupPage() {
   const router = useRouter()
   const { signup } = useAuth()
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
   const [formData, setFormData] = useState({
     firstName: '',
     lastName: '',
@@ -35,7 +36,6 @@ export default function SignupPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setError('')
     setLoading(true)
 
     try {
@@ -48,7 +48,8 @@ export default function SignupPage() {
       )
       router.push('/')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Signup failed')
+      const rawMessage = err instanceof Error ? err.message : 'Signup failed'
+      toast(getAuthToastMessage(rawMessage, 'signup'))
     } finally {
       setLoading(false)
     }
@@ -159,12 +160,6 @@ export default function SignupPage() {
           <div className="w-full max-w-md">
             <AuthCard title="Create account" description="Start building your career plan">
             <form onSubmit={handleSubmit} className="space-y-5">
-              {error && (
-                <div className="p-4 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm">
-                  {error}
-                </div>
-              )}
-
               <div className="grid grid-cols-2 gap-4">
                 <FloatingLabelInput
                   label="First Name"

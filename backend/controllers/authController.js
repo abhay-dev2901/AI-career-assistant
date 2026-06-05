@@ -52,7 +52,7 @@ export const signup = async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: error.message,
+      message: 'Something went wrong. Please try again.',
     });
   }
 };
@@ -97,7 +97,7 @@ export const login = async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: error.message,
+      message: 'Something went wrong. Please try again.',
     });
   }
 };
@@ -114,7 +114,7 @@ export const logout = async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: error.message,
+      message: 'Something went wrong. Please try again.',
     });
   }
 };
@@ -142,7 +142,7 @@ export const getMe = async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: error.message,
+      message: 'Something went wrong. Please try again.',
     });
   }
 };
@@ -179,7 +179,7 @@ export const updateProfile = async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: error.message,
+      message: 'Something went wrong. Please try again.',
     });
   }
 };
@@ -242,7 +242,7 @@ export const changePassword = async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: error.message,
+      message: 'Something went wrong. Please try again.',
     });
   }
 };

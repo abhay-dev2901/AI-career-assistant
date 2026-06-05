@@ -1,38 +1,58 @@
 import { describe, it, expect } from "@jest/globals";
+import { calculateMatchScore } from "../ResumeMatcher/matchJob.js";
 
-describe("Match Score Calculation", () => {
-  function calculateScore(matches) {
-    if (!matches?.length) return 0;
-    const scores = matches.map(m => m.score);
-    return Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 100);
-  }
-
-  function generateSummary(score) {
-    if (score >= 75) return "Strong match!";
-    if (score >= 55) return "Good match.";
-    if (score >= 35) return "Moderate match.";
-    return "Low match.";
-  }
-
-  it("calculates average score correctly", () => {
+describe("Weighted Match Score Calculation", () => {
+  it("returns weighted score with a detailed breakdown", () => {
+    const jobDescription = `
+      Senior Agentic AI Engineer with 5 years of experience.
+      Required skills: React, Node.js, Python, RAG, Pinecone, LLMs, testing.
+      Bachelor's degree in Computer Science preferred.
+    `;
     const matches = [
-      { score: 0.8 },
-      { score: 0.6 },
-      { score: 0.7 },
-    ]
-    expect(calculateScore(matches)).toBe(70)
-  })
+      {
+        score: 0.82,
+        metadata: {
+          text: `
+            Senior Software Engineer with 6 years of experience.
+            Built RAG applications with Python, Node.js, React, Pinecone, LLMs, and Jest testing.
+            Bachelor degree in Computer Science.
+          `,
+        },
+      },
+      { score: 0.76, metadata: { text: "AI resume matcher using embeddings and vector search." } },
+    ];
+
+    const result = calculateMatchScore(matches, jobDescription);
+
+    expect(result.overallScore).toBeGreaterThanOrEqual(75);
+    expect(result.breakdown.semantic).toBe(79);
+    expect(result.breakdown.skills).toBeGreaterThanOrEqual(80);
+    expect(result.breakdown.experience).toBeGreaterThanOrEqual(90);
+    expect(result.breakdown.education).toBeGreaterThanOrEqual(50);
+  });
 
   it("returns 0 for empty matches", () => {
-    expect(calculateScore([])).toBe(0)
-    expect(calculateScore(null)).toBe(0)
-  })
+    const result = calculateMatchScore([], "React developer");
 
-  it("returns strong match for score >= 75", () => {
-    expect(generateSummary(80)).toContain("Strong")
-  })
+    expect(result.overallScore).toBe(0);
+    expect(result.breakdown.skills).toBe(0);
+  });
 
-  it("returns low match for score < 35", () => {
-    expect(generateSummary(20)).toContain("Low")
-  })
-})
+  it("penalizes resumes that miss required skills despite semantic similarity", () => {
+    const jobDescription = "Agentic AI engineer required: LangGraph, RAG, Python, Pinecone, LLM evaluation.";
+    const matches = [
+      {
+        score: 0.9,
+        metadata: {
+          text: "Frontend engineer with React, CSS, design systems, and dashboard experience.",
+        },
+      },
+    ];
+
+    const result = calculateMatchScore(matches, jobDescription);
+
+    expect(result.breakdown.semantic).toBe(90);
+    expect(result.breakdown.skills).toBeLessThan(50);
+    expect(result.overallScore).toBeLessThan(75);
+  });
+});

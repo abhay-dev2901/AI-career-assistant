@@ -6,6 +6,7 @@ import { AppSidebar } from "@/components/app-sidebar"
 import { AppHeader } from "@/components/app-header"
 import { ThemeProvider } from "@/components/theme-provider"
 import { useAuth } from '@/context/auth-context'
+import { Toaster } from '@/components/ui/toaster'
 
 const PUBLIC_ROUTES = ['/', '/login', '/signup']
 const AUTH_ROUTES = ['/login', '/signup']
@@ -60,6 +61,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (isPublicRoute) {
     return (
       <ThemeProvider>
+        <Toaster />
         {children}
       </ThemeProvider>
     )
@@ -67,6 +69,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <ThemeProvider>
+      <Toaster />
       <div className="relative min-h-screen bg-black">
         {/* Subtle radial gradient lighting */}
         <div 

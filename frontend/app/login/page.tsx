@@ -4,19 +4,19 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/context/auth-context'
+import { toast } from '@/hooks/use-toast'
+import { getAuthToastMessage } from '@/lib/auth-toast-messages'
 import { GradientBackground } from '@/components/auth/gradient-background'
 import { AuthCard } from '@/components/auth/auth-card'
-import { SocialButton } from '@/components/auth/social-button'
 import { FloatingLabelInput } from '@/components/auth/floating-label-input'
 import { FeatureCarousel } from '@/components/auth/feature-carousel'
 import { FloatingDashboardPreview } from '@/components/auth/floating-dashboard-preview'
-import { Github, Chrome, Apple, Sparkles, ShieldCheck, Timer } from 'lucide-react'
+import { Sparkles, ShieldCheck, Timer } from 'lucide-react'
 
 export default function LoginPage() {
   const router = useRouter()
   const { login } = useAuth()
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -32,14 +32,14 @@ export default function LoginPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setError('')
     setLoading(true)
 
     try {
       await login(formData.email, formData.password)
       router.push('/')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Login failed')
+      const rawMessage = err instanceof Error ? err.message : 'Login failed'
+      toast(getAuthToastMessage(rawMessage, 'login'))
     } finally {
       setLoading(false)
     }
@@ -167,11 +167,6 @@ export default function LoginPage() {
               description="Sign in to continue your career plan"
             >
             <form onSubmit={handleSubmit} className="space-y-5">
-              {error && (
-                <div className="p-4 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm">
-                  {error}
-                </div>
-              )}
 
               <div className="space-y-4">
                 <FloatingLabelInput
@@ -211,21 +206,6 @@ export default function LoginPage() {
                 {loading ? 'Signing in...' : 'Sign In'}
               </button>
             </form>
-
-            <div className="relative my-6">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-white/5" />
-              </div>
-              <div className="relative flex justify-center text-sm">
-                <span className="px-2 bg-black text-gray-600">Or continue with</span>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <SocialButton icon={Chrome} provider="google" label="Continue with Google" />
-              <SocialButton icon={Github} provider="github" label="Continue with GitHub" />
-              <SocialButton icon={Apple} provider="apple" label="Continue with Apple" />
-            </div>
 
             <div className="mt-6 text-center">
               <p className="text-sm text-gray-500">
