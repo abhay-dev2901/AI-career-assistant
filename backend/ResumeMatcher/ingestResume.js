@@ -1,6 +1,7 @@
 import fs from "fs";
 import { embedBatch, embedText } from "./embedder.js";
 import { getPineconeIndex } from "./pineconeClient.js";
+import { extractStructuredResumeProfile } from "./resumeProfile.js";
 
 async function extractTextFromPDF(filePath) {
   const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
@@ -77,6 +78,20 @@ function splitIntoSemanticChunks(text) {
   return chunks;
 }
 
+function buildProfileMetadata(profile) {
+  const metadata = {
+    profile: JSON.stringify(profile),
+    seniority: profile.seniority || "",
+    yearsOfExperience: profile.yearsOfExperience || 0,
+  };
+
+  if (profile.skills.length) metadata.skills = profile.skills;
+  if (profile.titles.length) metadata.titles = profile.titles;
+  if (profile.keywords.length) metadata.keywords = profile.keywords;
+
+  return metadata;
+}
+
 export async function deleteUserResume(userId) {
   const index = await getPineconeIndex();
   try {
@@ -129,20 +144,30 @@ export async function ingestResume(filePath, userId = "default", forceReindex = 
   const chunks = splitIntoSemanticChunks(text);
   console.log(`Split into ${chunks.length} semantic chunks`);
 
-  // 3. Embed
+  // 3. Extract structured profile
+  console.log("🧩 Extracting structured resume profile...");
+  const profile = extractStructuredResumeProfile(text);
+
+  // 4. Embed
   console.log("🔢 Embedding chunks...");
   const embeddings = await embedBatch(chunks);
 
-  // 4. Upsert into Pinecone
+  // 5. Upsert into Pinecone
   console.log("📌 Storing in Pinecone...");
   const vectors = chunks.map((chunk, i) => ({
     id: `${userId}-chunk-${i}-${Date.now()}`,
     values: embeddings[i],
-    metadata: { text: chunk, userId, chunkIndex: i, source: "resume" },
+    metadata: {
+      text: chunk,
+      userId,
+      chunkIndex: i,
+      source: "resume",
+      ...buildProfileMetadata(profile),
+    },
   }));
 
   await index.upsert({ records: vectors });
 
   console.log(`✅ Ingested ${vectors.length} chunks for user: ${userId}`);
-  return { chunksIngested: vectors.length, skipped: false };
+  return { chunksIngested: vectors.length, skipped: false, profile };
 }

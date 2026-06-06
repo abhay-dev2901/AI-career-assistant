@@ -55,4 +55,32 @@ describe("Weighted Match Score Calculation", () => {
     expect(result.breakdown.skills).toBeLessThan(50);
     expect(result.overallScore).toBeLessThan(75);
   });
+
+  it("uses structured profile metadata when it is available", () => {
+    const jobDescription = "Senior AI Engineer required: RAG, Python, Pinecone, LLMs, 5 years of experience.";
+    const profile = {
+      skills: ["rag", "python", "pinecone", "llm"],
+      titles: ["ai engineer"],
+      yearsOfExperience: 6,
+      seniority: "senior",
+      education: [],
+      certifications: [],
+      keywords: ["rag", "python", "pinecone", "llm", "engineer"],
+    };
+    const matches = [
+      {
+        score: 0.65,
+        metadata: {
+          text: "Built production AI systems.",
+          profile: JSON.stringify(profile),
+        },
+      },
+    ];
+
+    const result = calculateMatchScore(matches, jobDescription);
+
+    expect(result.breakdown.skills).toBe(100);
+    expect(result.breakdown.experience).toBe(100);
+    expect(result.breakdown.seniority).toBe(100);
+  });
 });

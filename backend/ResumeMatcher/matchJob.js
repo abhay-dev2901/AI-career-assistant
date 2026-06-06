@@ -2,61 +2,22 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 import { embedText } from "./embedder.js";
 import { getPineconeIndex } from "./pineconeClient.js";
 import { prisma } from "../lib/prisma.js";
+import {
+  clampScore,
+  extractSkills,
+  extractStructuredResumeProfile,
+  extractYearsOfExperience,
+  getSeniority,
+  getTopKeywords,
+  mergeResumeProfiles,
+  normalizeText,
+} from "./resumeProfile.js";
 
 const MODELS = [
   "gemini-2.5-flash-lite",
   "gemini-flash-lite-latest",
   "gemini-pro-latest",
   "gemini-flash-latest",
-];
-
-const STOP_WORDS = new Set([
-  "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "has", "have",
-  "in", "is", "it", "of", "on", "or", "our", "that", "the", "their", "this", "to",
-  "we", "will", "with", "you", "your", "about", "across", "also", "can", "into",
-  "more", "most", "over", "team", "teams", "work", "working", "role", "candidate",
-  "job", "description", "responsibilities", "requirements", "required", "preferred",
-]);
-
-const SKILL_ALIASES = [
-  ["agentic ai", ["agentic ai", "ai agent", "ai agents", "autonomous agent"]],
-  ["llm", ["llm", "llms", "large language model", "large language models"]],
-  ["rag", ["rag", "retrieval augmented generation", "retrieval-augmented generation"]],
-  ["prompt engineering", ["prompt engineering", "prompt design"]],
-  ["langchain", ["langchain"]],
-  ["langgraph", ["langgraph"]],
-  ["openai", ["openai", "gpt"]],
-  ["gemini", ["gemini", "google generative ai"]],
-  ["pinecone", ["pinecone"]],
-  ["vector database", ["vector database", "vector db", "embeddings", "embedding"]],
-  ["python", ["python"]],
-  ["javascript", ["javascript", "js"]],
-  ["typescript", ["typescript", "ts"]],
-  ["react", ["react", "react.js", "reactjs"]],
-  ["next.js", ["next.js", "nextjs", "next js"]],
-  ["node.js", ["node.js", "nodejs", "node js"]],
-  ["express", ["express", "express.js"]],
-  ["postgresql", ["postgresql", "postgres", "sql"]],
-  ["prisma", ["prisma"]],
-  ["mongodb", ["mongodb", "mongo"]],
-  ["aws", ["aws", "amazon web services"]],
-  ["docker", ["docker"]],
-  ["kubernetes", ["kubernetes", "k8s"]],
-  ["ci/cd", ["ci/cd", "cicd", "continuous integration"]],
-  ["testing", ["testing", "jest", "unit tests", "integration tests"]],
-  ["api", ["api", "rest api", "restful"]],
-  ["machine learning", ["machine learning", "ml"]],
-  ["nlp", ["nlp", "natural language processing"]],
-  ["data pipelines", ["data pipeline", "data pipelines", "etl"]],
-  ["fine tuning", ["fine tuning", "fine-tuning", "finetuning"]],
-];
-
-const SENIORITY_LEVELS = [
-  { name: "intern", rank: 0, terms: ["intern", "internship"] },
-  { name: "junior", rank: 1, terms: ["junior", "entry level", "entry-level", "graduate"] },
-  { name: "mid", rank: 2, terms: ["mid", "mid-level", "software engineer", "developer"] },
-  { name: "senior", rank: 3, terms: ["senior", "sr.", "sr "] },
-  { name: "lead", rank: 4, terms: ["lead", "principal", "staff", "architect", "manager"] },
 ];
 
 function getLLM(modelName) {
@@ -158,44 +119,6 @@ async function getResumeContext(jobDescription, userId, topK) {
   return results;
 }
 
-function normalizeText(text = "") {
-  return text.toLowerCase().replace(/[^a-z0-9+#./ -]/g, " ");
-}
-
-function clampScore(score) {
-  return Math.max(0, Math.min(100, Math.round(score)));
-}
-
-function getMatchedSkillAliases(text, aliases) {
-  const normalized = normalizeText(text);
-  return aliases.some((alias) => normalized.includes(alias));
-}
-
-function extractSkills(text) {
-  return SKILL_ALIASES
-    .filter(([, aliases]) => getMatchedSkillAliases(text, aliases))
-    .map(([skill]) => skill);
-}
-
-function tokenizeKeywords(text) {
-  return normalizeText(text)
-    .split(/\s+/)
-    .map((word) => word.trim())
-    .filter((word) => word.length >= 3 && !STOP_WORDS.has(word) && !/^\d+$/.test(word));
-}
-
-function getTopKeywords(text, limit = 24) {
-  const counts = new Map();
-  for (const word of tokenizeKeywords(text)) {
-    counts.set(word, (counts.get(word) || 0) + 1);
-  }
-
-  return [...counts.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, limit)
-    .map(([word]) => word);
-}
-
 function scoreCoverage(required, available) {
   if (!required.length) return 100;
   const availableSet = new Set(available);
@@ -203,26 +126,32 @@ function scoreCoverage(required, available) {
   return clampScore((matched / required.length) * 100);
 }
 
-function getSeniority(text) {
-  const normalized = normalizeText(text);
-  const matches = SENIORITY_LEVELS.filter((level) =>
-    level.terms.some((term) => normalized.includes(term))
-  );
-  return matches.sort((a, b) => b.rank - a.rank)[0] || null;
+function getProfileFromMatches(matches, resumeText) {
+  const profiles = matches
+    .map((match) => match.metadata?.profile)
+    .filter(Boolean)
+    .map((profile) => {
+      if (typeof profile === "string") {
+        try {
+          return JSON.parse(profile);
+        } catch {
+          return null;
+        }
+      }
+      return profile;
+    })
+    .filter(Boolean);
+
+  return profiles.length
+    ? mergeResumeProfiles(profiles, resumeText)
+    : extractStructuredResumeProfile(resumeText);
 }
 
-function extractYearsOfExperience(text) {
-  const normalized = normalizeText(text);
-  const matches = [...normalized.matchAll(/(\d{1,2})\+?\s*(?:years|yrs)\s*(?:of\s*)?(?:experience|exp)?/g)];
-  if (!matches.length) return null;
-  return Math.max(...matches.map((match) => Number(match[1])));
-}
-
-function scoreExperienceAndTitle(jobDescription, resumeText) {
+function scoreExperienceAndTitle(jobDescription, resumeProfile) {
   const jobYears = extractYearsOfExperience(jobDescription);
-  const resumeYears = extractYearsOfExperience(resumeText);
+  const resumeYears = resumeProfile.yearsOfExperience;
   const jobSkills = extractSkills(jobDescription);
-  const resumeSkills = extractSkills(resumeText);
+  const resumeSkills = resumeProfile.skills;
   const skillSignal = scoreCoverage(jobSkills, resumeSkills);
 
   if (!jobYears) return skillSignal;
@@ -232,9 +161,12 @@ function scoreExperienceAndTitle(jobDescription, resumeText) {
   return clampScore(yearsScore * 0.65 + skillSignal * 0.35);
 }
 
-function scoreEducationAndCertifications(jobDescription, resumeText) {
+function scoreEducationAndCertifications(jobDescription, resumeProfile) {
   const normalizedJob = normalizeText(jobDescription);
-  const normalizedResume = normalizeText(resumeText);
+  const normalizedResume = normalizeText([
+    ...(resumeProfile.education || []),
+    ...(resumeProfile.certifications || []),
+  ].join(" "));
   const requirements = [
     ["degree", ["degree", "bachelor", "bachelors", "master", "masters", "phd", "b.tech", "m.tech"]],
     ["computer science", ["computer science", "cs"]],
@@ -251,11 +183,11 @@ function scoreEducationAndCertifications(jobDescription, resumeText) {
   return clampScore((matched / requirements.length) * 100);
 }
 
-function scoreSeniority(jobDescription, resumeText) {
+function scoreSeniority(jobDescription, resumeProfile) {
   const jobSeniority = getSeniority(jobDescription);
   if (!jobSeniority) return 100;
 
-  const resumeSeniority = getSeniority(resumeText);
+  const resumeSeniority = resumeProfile.seniority ? getSeniority(resumeProfile.seniority) : null;
   if (!resumeSeniority) return 45;
   if (resumeSeniority.rank >= jobSeniority.rank) return 100;
   if (resumeSeniority.rank === jobSeniority.rank - 1) return 70;
@@ -278,14 +210,15 @@ export function calculateMatchScore(matches = [], jobDescription = "") {
   }
 
   const resumeText = matches.map((match) => match.metadata?.text || "").join("\n\n");
+  const resumeProfile = getProfileFromMatches(matches, resumeText);
   const semantic = clampScore(
     (matches.reduce((sum, match) => sum + (match.score || 0), 0) / matches.length) * 100
   );
-  const skills = scoreCoverage(extractSkills(jobDescription), extractSkills(resumeText));
-  const keywords = scoreCoverage(getTopKeywords(jobDescription), getTopKeywords(resumeText, 80));
-  const experience = scoreExperienceAndTitle(jobDescription, resumeText);
-  const education = scoreEducationAndCertifications(jobDescription, resumeText);
-  const seniority = scoreSeniority(jobDescription, resumeText);
+  const skills = scoreCoverage(extractSkills(jobDescription), resumeProfile.skills);
+  const keywords = scoreCoverage(getTopKeywords(jobDescription), resumeProfile.keywords || getTopKeywords(resumeText, 80));
+  const experience = scoreExperienceAndTitle(jobDescription, resumeProfile);
+  const education = scoreEducationAndCertifications(jobDescription, resumeProfile);
+  const seniority = scoreSeniority(jobDescription, resumeProfile);
 
   const overallScore = clampScore(
     semantic * 0.25 +
