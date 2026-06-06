@@ -5,8 +5,8 @@ import { prisma } from "../lib/prisma.js";
 import {
   clampScore,
   extractSkills,
+  extractStructuredJobProfile,
   extractStructuredResumeProfile,
-  extractYearsOfExperience,
   getSeniority,
   getTopKeywords,
   mergeResumeProfiles,
@@ -147,10 +147,10 @@ function getProfileFromMatches(matches, resumeText) {
     : extractStructuredResumeProfile(resumeText);
 }
 
-function scoreExperienceAndTitle(jobDescription, resumeProfile) {
-  const jobYears = extractYearsOfExperience(jobDescription);
+function scoreExperienceAndTitle(jobProfile, resumeProfile) {
+  const jobYears = jobProfile.yearsOfExperience;
   const resumeYears = resumeProfile.yearsOfExperience;
-  const jobSkills = extractSkills(jobDescription);
+  const jobSkills = jobProfile.requiredSkills;
   const resumeSkills = resumeProfile.skills;
   const skillSignal = scoreCoverage(jobSkills, resumeSkills);
 
@@ -161,8 +161,11 @@ function scoreExperienceAndTitle(jobDescription, resumeProfile) {
   return clampScore(yearsScore * 0.65 + skillSignal * 0.35);
 }
 
-function scoreEducationAndCertifications(jobDescription, resumeProfile) {
-  const normalizedJob = normalizeText(jobDescription);
+function scoreEducationAndCertifications(jobProfile, resumeProfile) {
+  const normalizedJob = normalizeText([
+    ...(jobProfile.educationRequirements || []),
+    ...(jobProfile.certificationRequirements || []),
+  ].join(" "));
   const normalizedResume = normalizeText([
     ...(resumeProfile.education || []),
     ...(resumeProfile.certifications || []),
@@ -183,8 +186,8 @@ function scoreEducationAndCertifications(jobDescription, resumeProfile) {
   return clampScore((matched / requirements.length) * 100);
 }
 
-function scoreSeniority(jobDescription, resumeProfile) {
-  const jobSeniority = getSeniority(jobDescription);
+function scoreSeniority(jobProfile, resumeProfile) {
+  const jobSeniority = jobProfile.seniority ? getSeniority(jobProfile.seniority) : null;
   if (!jobSeniority) return 100;
 
   const resumeSeniority = resumeProfile.seniority ? getSeniority(resumeProfile.seniority) : null;
@@ -211,14 +214,18 @@ export function calculateMatchScore(matches = [], jobDescription = "") {
 
   const resumeText = matches.map((match) => match.metadata?.text || "").join("\n\n");
   const resumeProfile = getProfileFromMatches(matches, resumeText);
+  const jobProfile = extractStructuredJobProfile(jobDescription);
   const semantic = clampScore(
     (matches.reduce((sum, match) => sum + (match.score || 0), 0) / matches.length) * 100
   );
-  const skills = scoreCoverage(extractSkills(jobDescription), resumeProfile.skills);
-  const keywords = scoreCoverage(getTopKeywords(jobDescription), resumeProfile.keywords || getTopKeywords(resumeText, 80));
-  const experience = scoreExperienceAndTitle(jobDescription, resumeProfile);
-  const education = scoreEducationAndCertifications(jobDescription, resumeProfile);
-  const seniority = scoreSeniority(jobDescription, resumeProfile);
+  const requiredSkills = jobProfile.requiredSkills.length
+    ? jobProfile.requiredSkills
+    : extractSkills(jobDescription);
+  const skills = scoreCoverage(requiredSkills, resumeProfile.skills);
+  const keywords = scoreCoverage(jobProfile.keywords || getTopKeywords(jobDescription), resumeProfile.keywords || getTopKeywords(resumeText, 80));
+  const experience = scoreExperienceAndTitle({ ...jobProfile, requiredSkills }, resumeProfile);
+  const education = scoreEducationAndCertifications(jobProfile, resumeProfile);
+  const seniority = scoreSeniority(jobProfile, resumeProfile);
 
   const overallScore = clampScore(
     semantic * 0.25 +
@@ -232,6 +239,7 @@ export function calculateMatchScore(matches = [], jobDescription = "") {
   return {
     overallScore,
     breakdown: { semantic, skills, experience, keywords, education, seniority },
+    jobProfile: { ...jobProfile, requiredSkills },
   };
 }
 
@@ -250,6 +258,7 @@ export async function matchJobToResume(jobDescription, userId = "default", topK 
         education: 0,
         seniority: 0,
       },
+      jobProfile: extractStructuredJobProfile(jobDescription),
       assessment: "No resume found. Please upload your resume first.",
       suggestions: [],
       missingSkills: [],
@@ -295,7 +304,12 @@ export async function matchJobToResume(jobDescription, userId = "default", topK 
     console.error("Failed to save analysis (non-blocking):", err.message);
   }
 
-  return { score: scoreResult.overallScore, breakdown: scoreResult.breakdown, ...aiAnalysis };
+  return {
+    score: scoreResult.overallScore,
+    breakdown: scoreResult.breakdown,
+    jobProfile: scoreResult.jobProfile,
+    ...aiAnalysis,
+  };
 }
 
 // Streaming version
@@ -315,6 +329,7 @@ export async function matchJobToResumeStream(jobDescription, userId = "default",
     type: "score",
     score: scoreResult.overallScore,
     breakdown: scoreResult.breakdown,
+    jobProfile: scoreResult.jobProfile,
   }));
 
   console.log("🤖 Streaming AI suggestions...");
@@ -361,6 +376,11 @@ export async function matchJobToResumeStream(jobDescription, userId = "default",
 
   onChunk(JSON.stringify({
     type: "done",
-    data: { score: scoreResult.overallScore, breakdown: scoreResult.breakdown, ...aiAnalysis },
+    data: {
+      score: scoreResult.overallScore,
+      breakdown: scoreResult.breakdown,
+      jobProfile: scoreResult.jobProfile,
+      ...aiAnalysis,
+    },
   }));
 }

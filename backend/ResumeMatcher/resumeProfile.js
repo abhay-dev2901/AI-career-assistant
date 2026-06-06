@@ -79,6 +79,24 @@ function unique(values) {
   return [...new Set(values.filter(Boolean))];
 }
 
+function getSectionText(text, startPatterns, endPatterns = []) {
+  const lines = text.split(/\n+/);
+  const startIndex = lines.findIndex((line) =>
+    startPatterns.some((pattern) => pattern.test(line))
+  );
+
+  if (startIndex === -1) return "";
+
+  const sectionLines = [];
+  for (let i = startIndex + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (endPatterns.some((pattern) => pattern.test(line))) break;
+    sectionLines.push(line);
+  }
+
+  return sectionLines.join("\n");
+}
+
 function lineIncludesAny(line, terms) {
   const normalized = normalizeText(line);
   return terms.some((term) => normalized.includes(term));
@@ -164,6 +182,31 @@ export function extractStructuredResumeProfile(text) {
     seniority: seniority?.name || null,
     education: extractEducation(text),
     certifications: extractCertifications(text),
+    keywords: getTopKeywords(text, 40),
+  };
+}
+
+export function extractStructuredJobProfile(text) {
+  const requiredText = getSectionText(
+    text,
+    [/^\s*required(?:\s+skills|\s+qualifications|\s+requirements)?\s*:?/i],
+    [/^\s*preferred/i, /^\s*nice[- ]to[- ]have/i, /^\s*responsibilities/i]
+  );
+  const preferredText = getSectionText(
+    text,
+    [/^\s*preferred(?:\s+skills|\s+qualifications)?\s*:?/i, /^\s*nice[- ]to[- ]have\s*:?/i],
+    [/^\s*required/i, /^\s*responsibilities/i]
+  );
+  const seniority = getSeniority(text);
+
+  return {
+    requiredSkills: extractSkills(requiredText || text),
+    preferredSkills: extractSkills(preferredText),
+    titles: extractTitles(text),
+    yearsOfExperience: extractYearsOfExperience(text),
+    seniority: seniority?.name || null,
+    educationRequirements: extractEducation(text),
+    certificationRequirements: extractCertifications(text),
     keywords: getTopKeywords(text, 40),
   };
 }

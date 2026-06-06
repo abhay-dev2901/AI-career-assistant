@@ -1,5 +1,6 @@
 import { describe, it, expect } from "@jest/globals";
 import {
+  extractStructuredJobProfile,
   extractStructuredResumeProfile,
   mergeResumeProfiles,
 } from "../ResumeMatcher/resumeProfile.js";
@@ -39,5 +40,31 @@ describe("Structured Resume Profile Extraction", () => {
     expect(merged.skills).toEqual(expect.arrayContaining(["react", "python", "rag", "postgresql"]));
     expect(merged.titles).toEqual(expect.arrayContaining(["frontend engineer", "ai engineer", "software engineer"]));
     expect(merged.yearsOfExperience).toBe(4);
+  });
+
+  it("extracts required and preferred job requirements", () => {
+    const jobDescription = `
+      We are hiring a Senior Agentic AI Engineer with 5 years of experience.
+
+      Required skills:
+      - Python
+      - RAG
+      - Pinecone
+      - LLM application development
+
+      Preferred:
+      - LangChain or LangGraph
+      - React and Node.js
+      - AWS certification
+    `;
+
+    const profile = extractStructuredJobProfile(jobDescription);
+
+    expect(profile.requiredSkills).toEqual(expect.arrayContaining(["python", "rag", "pinecone", "llm"]));
+    expect(profile.preferredSkills).toEqual(expect.arrayContaining(["langchain", "langgraph", "react", "node.js", "aws"]));
+    expect(profile.yearsOfExperience).toBe(5);
+    expect(profile.seniority).toBe("senior");
+    expect(profile.titles).toContain("agentic ai engineer");
+    expect(profile.certificationRequirements.join(" ")).toMatch(/AWS certification/i);
   });
 });

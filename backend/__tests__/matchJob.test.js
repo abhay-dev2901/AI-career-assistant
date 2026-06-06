@@ -82,5 +82,7 @@ describe("Weighted Match Score Calculation", () => {
     expect(result.breakdown.skills).toBe(100);
     expect(result.breakdown.experience).toBe(100);
     expect(result.breakdown.seniority).toBe(100);
+    expect(result.jobProfile.requiredSkills).toEqual(expect.arrayContaining(["rag", "python", "pinecone", "llm"]));
+    expect(result.jobProfile.yearsOfExperience).toBe(5);
   });
 });

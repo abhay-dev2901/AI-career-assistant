@@ -19,6 +19,7 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001"
 type MatchResult = {
   score: number
   breakdown?: ScoreBreakdown
+  jobProfile?: JobProfile
   assessment: string
   suggestions: string[]
   missingSkills: string[]
@@ -32,6 +33,17 @@ type ScoreBreakdown = {
   keywords: number
   education: number
   seniority: number
+}
+
+type JobProfile = {
+  requiredSkills: string[]
+  preferredSkills: string[]
+  titles: string[]
+  yearsOfExperience: number | null
+  seniority: string | null
+  educationRequirements: string[]
+  certificationRequirements: string[]
+  keywords: string[]
 }
 
 function getResumeMatcherErrorMessage(raw: unknown): string {
@@ -201,6 +213,7 @@ export function ResumeMatcherContent() {
               setResults({
                 score: parsed.score,
                 breakdown: parsed.breakdown,
+                jobProfile: parsed.jobProfile,
                 assessment: "",
                 suggestions: [],
                 missingSkills: [],
@@ -214,6 +227,7 @@ export function ResumeMatcherContent() {
               setResults({
                 score: parsed.data.score ?? 0,
                 breakdown: parsed.data.breakdown,
+                jobProfile: parsed.data.jobProfile,
                 assessment: parsed.data.assessment ?? "",
                 suggestions: Array.isArray(parsed.data.suggestions) ? parsed.data.suggestions : [],
                 missingSkills: Array.isArray(parsed.data.missingSkills) ? parsed.data.missingSkills : [],
@@ -303,6 +317,37 @@ export function ResumeMatcherContent() {
       { label: "Education", value: breakdown.education },
       { label: "Seniority", value: breakdown.seniority },
     ]
+  }
+
+  const hasJobProfile = (profile?: JobProfile) => {
+    if (!profile) return false
+    return Boolean(
+      profile.requiredSkills.length ||
+      profile.preferredSkills.length ||
+      profile.titles.length ||
+      profile.yearsOfExperience ||
+      profile.seniority ||
+      profile.educationRequirements.length ||
+      profile.certificationRequirements.length
+    )
+  }
+
+  const renderRequirementBadges = (items: string[], tone: "blue" | "emerald" | "amber" = "blue") => {
+    const toneClasses = {
+      blue: "border-blue-500/30 bg-[rgba(59,130,246,0.1)] text-blue-300",
+      emerald: "border-emerald-500/30 bg-[rgba(34,197,94,0.1)] text-emerald-300",
+      amber: "border-amber-500/30 bg-[rgba(251,191,36,0.1)] text-amber-300",
+    }
+
+    return items.slice(0, 10).map((item) => (
+      <Badge
+        key={item}
+        title={item}
+        className={`rounded-[8px] border px-3 py-1 text-xs ${toneClasses[tone]}`}
+      >
+        {item}
+      </Badge>
+    ))
   }
 
   return (
@@ -542,6 +587,79 @@ export function ResumeMatcherContent() {
               </div>
             </CardContent>
           </Card>
+
+          {hasJobProfile(results.jobProfile) && results.jobProfile && (
+            <Card className="midnight-glass-card">
+              <CardHeader>
+                <CardTitle className="midnight-card-title flex items-center gap-2">
+                  <FileText className="h-5 w-5 text-[#60a5fa]" />
+                  Job Requirements Detected
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid gap-5 lg:grid-cols-2">
+                  {results.jobProfile.requiredSkills.length > 0 && (
+                    <div>
+                      <h4 className="mb-2 text-xs font-medium uppercase tracking-normal text-[#64748b]">
+                        Required Skills
+                      </h4>
+                      <div className="flex flex-wrap gap-2">
+                        {renderRequirementBadges(results.jobProfile.requiredSkills, "blue")}
+                      </div>
+                    </div>
+                  )}
+
+                  {results.jobProfile.preferredSkills.length > 0 && (
+                    <div>
+                      <h4 className="mb-2 text-xs font-medium uppercase tracking-normal text-[#64748b]">
+                        Preferred Skills
+                      </h4>
+                      <div className="flex flex-wrap gap-2">
+                        {renderRequirementBadges(results.jobProfile.preferredSkills, "emerald")}
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <h4 className="mb-2 text-xs font-medium uppercase tracking-normal text-[#64748b]">
+                      Role Signals
+                    </h4>
+                    <div className="flex flex-wrap gap-2">
+                      {results.jobProfile.seniority && (
+                        <Badge className="rounded-[8px] border border-amber-500/30 bg-[rgba(251,191,36,0.1)] px-3 py-1 text-xs text-amber-300">
+                          {results.jobProfile.seniority}
+                        </Badge>
+                      )}
+                      {results.jobProfile.yearsOfExperience && (
+                        <Badge className="rounded-[8px] border border-amber-500/30 bg-[rgba(251,191,36,0.1)] px-3 py-1 text-xs text-amber-300">
+                          {results.jobProfile.yearsOfExperience}+ years
+                        </Badge>
+                      )}
+                      {renderRequirementBadges(results.jobProfile.titles, "amber")}
+                    </div>
+                  </div>
+
+                  {(results.jobProfile.educationRequirements.length > 0 ||
+                    results.jobProfile.certificationRequirements.length > 0) && (
+                    <div>
+                      <h4 className="mb-2 text-xs font-medium uppercase tracking-normal text-[#64748b]">
+                        Education & Certifications
+                      </h4>
+                      <div className="flex flex-wrap gap-2">
+                        {renderRequirementBadges(
+                          [
+                            ...results.jobProfile.educationRequirements,
+                            ...results.jobProfile.certificationRequirements,
+                          ],
+                          "blue"
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           <div className="grid gap-6 lg:grid-cols-2">
             {/* Strengths */}
