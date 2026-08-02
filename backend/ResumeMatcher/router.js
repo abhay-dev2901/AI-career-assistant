@@ -42,6 +42,16 @@ router.post("/upload", upload.single("resume"), async (req, res) => {
       else console.log("🗑️ Temp file deleted after processing");
     });
 
+    // Kick off AI job recommendations in the background after resume ingest
+    if (userId && userId !== "default") {
+      import("../jobs/services/recommendation.service.js")
+        .then(({ generateRecommendations }) =>
+          generateRecommendations(userId, { limit: 20, refresh: true }),
+        )
+        .then((jobs) => console.log(`[recommend] generated ${jobs.length} jobs for user ${userId}`))
+        .catch((err) => console.warn("[recommend] background failed:", err.message));
+    }
+
     res.json({ success: true, message: "Resume indexed successfully", ...result });
   } catch (err) {
     // Also delete on error
