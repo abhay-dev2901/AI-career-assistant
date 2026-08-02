@@ -1,6 +1,7 @@
 'use client'
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react'
+import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react'
+import { registerAuthHandlers } from '@/lib/api-client'
 
 interface User {
   _id: string
@@ -34,18 +35,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001'
 
-  // Check if user is logged in on mount
+  const logout = useCallback(() => {
+    localStorage.removeItem('token')
+    localStorage.removeItem('user')
+    setToken(null)
+    setUser(null)
+  }, [])
+
   useEffect(() => {
     const storedToken = localStorage.getItem('token')
     const storedUser = localStorage.getItem('user')
 
     if (storedToken && storedUser) {
       setToken(storedToken)
-      setUser(JSON.parse(storedUser))
+      try {
+        setUser(JSON.parse(storedUser))
+      } catch {
+        logout()
+      }
     }
 
     setLoading(false)
-  }, [])
+  }, [logout])
+
+  useEffect(() => {
+    registerAuthHandlers({
+      onUnauthorized: () => {
+        logout()
+        if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
+          window.location.href = '/login'
+        }
+      },
+    })
+  }, [logout])
 
   const signup = async (
     firstName: string,
@@ -54,86 +76,72 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     password: string,
     passwordConfirm: string
   ) => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/auth/signup`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          firstName,
-          lastName,
-          email,
-          password,
-          passwordConfirm,
-        }),
-      })
+    const response = await fetch(`${API_BASE_URL}/api/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        firstName,
+        lastName,
+        email,
+        password,
+        passwordConfirm,
+      }),
+    })
 
-      const data = await response.json()
+    const data = await response.json()
 
-      if (!response.ok) {
-        throw new Error(data.message || 'Signup failed')
-      }
-
-      localStorage.setItem('token', data.token)
-      localStorage.setItem('user', JSON.stringify(data.user))
-      setToken(data.token)
-      setUser(data.user)
-    } catch (error) {
-      throw error
+    if (!response.ok) {
+      throw new Error(data.message || 'Signup failed')
     }
+
+    localStorage.setItem('token', data.token)
+    localStorage.setItem('user', JSON.stringify(data.user))
+    setToken(data.token)
+    setUser(data.user)
   }
 
   const login = async (email: string, password: string) => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      })
+    const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    })
 
-      const data = await response.json()
+    const data = await response.json()
 
-      if (!response.ok) {
-        throw new Error(data.message || 'Login failed')
-      }
-
-      localStorage.setItem('token', data.token)
-      localStorage.setItem('user', JSON.stringify(data.user))
-      setToken(data.token)
-      setUser(data.user)
-    } catch (error) {
-      throw error
+    if (!response.ok) {
+      throw new Error(data.message || 'Login failed')
     }
-  }
 
-  const logout = () => {
-    localStorage.removeItem('token')
-    localStorage.removeItem('user')
-    setToken(null)
-    setUser(null)
+    localStorage.setItem('token', data.token)
+    localStorage.setItem('user', JSON.stringify(data.user))
+    setToken(data.token)
+    setUser(data.user)
   }
 
   const updateProfile = async (data: Partial<User>) => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/auth/update-profile`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(data),
-      })
+    const response = await fetch(`${API_BASE_URL}/api/auth/update-profile`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token || localStorage.getItem('token')}`,
+      },
+      body: JSON.stringify(data),
+    })
 
-      const result = await response.json()
+    const result = await response.json()
 
-      if (!response.ok) {
-        throw new Error(result.message || 'Profile update failed')
-      }
-
-      setUser(result.data)
-      localStorage.setItem('user', JSON.stringify(result.data))
-    } catch (error) {
-      throw error
+    if (response.status === 401) {
+      logout()
+      throw new Error('Session expired. Please sign in again.')
     }
+
+    if (!response.ok) {
+      throw new Error(result.message || 'Profile update failed')
+    }
+
+    setUser(result.data)
+    localStorage.setItem('user', JSON.stringify(result.data))
   }
 
   return (

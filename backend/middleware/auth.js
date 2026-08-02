@@ -1,23 +1,55 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 
+function extractBearerToken(req) {
+  const header = req.headers.authorization;
+  if (header && header.startsWith('Bearer ')) {
+    return header.slice(7).trim();
+  }
+  return null;
+}
+
+function verifyToken(token) {
+  const decoded = jwt.verify(token, process.env.JWT_SECRET);
+  return decoded.id;
+}
+
+/** Requires a valid Bearer JWT. Sets req.userId. */
 export const protect = async (req, res, next) => {
   try {
-    let token;
-
-    if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-      token = req.headers.authorization.split(' ')[1];
-    }
-
+    const token = extractBearerToken(req);
     if (!token) {
       return res.status(401).json({ success: false, message: 'Not authorized to access this route' });
     }
 
     try {
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      req.userId = decoded.id;
+      req.userId = verifyToken(token);
       next();
-    } catch (error) {
+    } catch {
+      return res.status(401).json({ success: false, message: 'Token is not valid' });
+    }
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * Optional auth — if Bearer JWT is present and valid, sets req.userId.
+ * Invalid tokens still return 401 so the client can clear stale sessions.
+ * Missing tokens are allowed through (public access).
+ */
+export const optionalProtect = async (req, res, next) => {
+  try {
+    const token = extractBearerToken(req);
+    if (!token) {
+      req.userId = undefined;
+      return next();
+    }
+
+    try {
+      req.userId = verifyToken(token);
+      return next();
+    } catch {
       return res.status(401).json({ success: false, message: 'Token is not valid' });
     }
   } catch (error) {

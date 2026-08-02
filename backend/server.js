@@ -11,6 +11,11 @@ async function startServer() {
     await prisma.$queryRaw`SELECT NOW()`;
     console.log("✓ Database connection successful");
 
+    // Start optional BullMQ scrape worker when REDIS_URL is configured
+    import("./jobs/workers/queue.js")
+      .then(({ startScrapeWorker }) => startScrapeWorker())
+      .catch((err) => console.warn("[queue] worker not started:", err.message));
+
     app.listen(PORT, () => {
       console.log("\n" + "=".repeat(50));
       console.log(`🚀 Server is running on port ${PORT}`);

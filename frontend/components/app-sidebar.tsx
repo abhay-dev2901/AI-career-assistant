@@ -9,12 +9,18 @@ import {
   MessageSquare,
   Settings,
   Sparkles,
+  TrendingUp,
+  Briefcase,
+  Trophy,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 const navigation = [
   { name: "Dashboard", href: "/", icon: LayoutDashboard },
   { name: "Job Search", href: "/jobs", icon: Search },
+  { name: "Recommendations", href: "/recommendations", icon: TrendingUp },
+  { name: "Hackathons", href: "/hackathons", icon: Trophy },
+  { name: "Tracker", href: "/tracker", icon: Briefcase },
   { name: "Resume Matcher", href: "/resume", icon: FileText },
   { name: "Interview Prep", href: "/interview", icon: MessageSquare },
   { name: "Settings", href: "/settings", icon: Settings },
