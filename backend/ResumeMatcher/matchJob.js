@@ -14,7 +14,7 @@ import {
 } from "./resumeProfile.js";
 
 const MODELS = [
-  "gemini-2.5-flash-lite",
+  "gemini-3.5-flash-lite",
   "gemini-flash-lite-latest",
   "gemini-pro-latest",
   "gemini-flash-latest",

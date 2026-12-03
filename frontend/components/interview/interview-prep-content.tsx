@@ -64,6 +64,7 @@ export function InterviewPrepContent() {
   const questionRef = useRef<Question | null>(null)
   const introRef = useRef<IntroStyle>("next")
   const spokenKey = useRef("")
+  const lastSpokenText = useRef("")
   const listenRef = useRef<ListenHandle | null>(null)
   const listenGeneration = useRef(0)
   const stopSpeakRef = useRef<(() => void) | null>(null)
@@ -235,6 +236,8 @@ export function InterviewPrepContent() {
       started = true
       introRef.current = "next"
       missesRef.current = 0
+      const questionSpeech = spokenLine(style, question, latest)
+      lastSpokenText.current = questionSpeech
       const capability = speechSupport()
       const continueListening = () => {
         if (cancelled || busyRef.current) return
@@ -248,9 +251,8 @@ export function InterviewPrepContent() {
         return
       }
       setVoicePhase("speaking")
-      void speakText(spokenLine(style, question, latest), continueListening, token ?? undefined, (speechError) => {
+      void speakText(questionSpeech, continueListening, token ?? undefined, (speechError) => {
         setError(speechError.message)
-        setVoicePhase("idle")
       }).then((stop) => {
         if (cancelled) stop()
         else stopSpeakRef.current = stop
@@ -299,6 +301,7 @@ export function InterviewPrepContent() {
       const data = await api<{ session: Session; currentQuestion: Question }>("", token, { method: "POST", body: JSON.stringify({ domain, difficulty, duration, mode: "VOICE", questionLimit }) })
       introRef.current = "start"
       spokenKey.current = ""
+      lastSpokenText.current = ""
       setSession(data.session)
       setQuestion(data.currentQuestion)
       setQuestions([])
@@ -321,6 +324,7 @@ export function InterviewPrepContent() {
       setComparisonScore(prior?.report?.overallScore ?? null)
       introRef.current = data.currentQuestion ? "resume" : "next"
       spokenKey.current = ""
+      lastSpokenText.current = ""
       setSession(data.session)
       setQuestions(data.questions || [])
       setQuestion(data.currentQuestion || null)
@@ -378,12 +382,11 @@ export function InterviewPrepContent() {
       return
     }
     setVoicePhase("speaking")
-    void speakText(question.question, () => {
+    void speakText(lastSpokenText.current || question.question, () => {
       if (handsFreeRef.current && !busyRef.current) beginListening()
       else setVoicePhase("idle")
     }, token ?? undefined, (speechError) => {
       setError(speechError.message)
-      setVoicePhase("idle")
     }).then((stop) => { stopSpeakRef.current = stop })
   }
 

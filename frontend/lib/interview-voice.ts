@@ -81,7 +81,7 @@ function waitForVoices() {
   })
 }
 
-export async function speakText(text: string, onEnd: () => void, token?: string, onError?: (error: Error) => void) {
+export async function speakText(text: string, onEnd: () => void, token?: string, onError?: (error: Error) => void): Promise<() => void> {
   const generation = ++speakGeneration
   clearGeneratedAudio()
   if (token && typeof window !== "undefined" && typeof window.Audio === "function") {
@@ -93,6 +93,20 @@ export async function speakText(text: string, onEnd: () => void, token?: string,
       settled = true
       if (error) onError?.(error)
       onEnd()
+    }
+    const browserFallback = (error: Error): Promise<() => void> => {
+      if (settled || generation !== speakGeneration) return Promise.resolve(() => {})
+      settled = true
+      const rateLimited = /rate limit|429|free tier|quota/i.test(error.message)
+      const fallbackError = new Error(rateLimited
+        ? "Gemini voice quota reached. Switching to your browser voice for this question."
+        : "Gemini voice is unavailable. Switching to your browser voice for this question.")
+      onError?.(fallbackError)
+      if (!("speechSynthesis" in window)) {
+        onEnd()
+        return Promise.resolve(() => {})
+      }
+      return speakText(text, onEnd)
     }
     try {
       const response = await fetch(`${API}/api/interviews/speech`, {
@@ -110,7 +124,7 @@ export async function speakText(text: string, onEnd: () => void, token?: string,
       const audio = new Audio(activeAudioUrl)
       activeAudio = audio
       audio.onended = () => finish()
-      audio.onerror = () => finish(new Error("The interviewer audio could not be played. Tap Replay question to try again."))
+      audio.onerror = () => { void browserFallback(new Error("The interviewer audio could not be played.")) }
       await audio.play()
       return () => {
         if (generation === speakGeneration) speakGeneration += 1
@@ -119,7 +133,7 @@ export async function speakText(text: string, onEnd: () => void, token?: string,
       }
     } catch (caught) {
       const error = caught instanceof Error ? caught : new Error("Could not play interviewer voice.")
-      if (error.name !== "AbortError") finish(error)
+      if (error.name !== "AbortError") return browserFallback(error)
       return () => {
         if (generation === speakGeneration) speakGeneration += 1
         settled = true
