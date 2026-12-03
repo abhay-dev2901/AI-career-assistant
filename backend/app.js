@@ -3,6 +3,7 @@ import cors from "cors";
 import dotenv from "dotenv";
 import authRoutes from "./routes/auth.js";
 import resumeRoutes from "./ResumeMatcher/router.js";
+import interviewRoutes from "./routes/interviews.js";
 import fs from "fs";
 
 dotenv.config();
@@ -22,6 +23,7 @@ if (!fs.existsSync("uploads")) fs.mkdirSync("uploads");
 // Mount routes
 app.use("/api/auth", authRoutes);
 app.use("/api/resume", resumeRoutes);
+app.use("/api/interviews", interviewRoutes);
 
 app.get("/api/health", (req, res) => {
   res.json({ status: "ok", timestamp: new Date().toISOString() });

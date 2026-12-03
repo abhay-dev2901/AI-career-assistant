@@ -22,9 +22,50 @@ model User {
   isVerified      Boolean?  @default(false) @map("is_verified")
   createdAt       DateTime? @default(now()) @db.Timestamp(6) @map("created_at")
   updatedAt       DateTime? @default(now()) @db.Timestamp(6) @map("updated_at")
+  interviewSessions InterviewSession[]
 
   @@index([email], map: "idx_users_email")
   @@map("users")
+}
+
+model InterviewSession {
+  id          String   @id @default(cuid())
+  userId      Int      @map("user_id")
+  domain      String   @db.VarChar(80)
+  difficulty  String   @db.VarChar(16)
+  duration    Int
+  mode        String   @default("TEXT") @db.VarChar(12)
+  questionLimit Int    @default(5) @map("question_limit")
+  status      String   @default("CREATED") @db.VarChar(24)
+  report      Json?
+  startedAt   DateTime? @map("started_at")
+  completedAt DateTime? @map("completed_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  questions   InterviewQuestion[]
+
+  @@index([userId, createdAt])
+  @@index([userId, status])
+  @@map("interview_sessions")
+}
+
+model InterviewQuestion {
+  id          String   @id @default(cuid())
+  sessionId   String   @map("session_id")
+  sequence    Int
+  domain      String   @db.VarChar(80)
+  topic       String?  @db.VarChar(120)
+  difficulty  String   @db.VarChar(16)
+  question    String
+  answer      String?
+  evaluation  Json?
+  followUps   Json     @default("[]") @map("follow_ups")
+  createdAt   DateTime @default(now()) @map("created_at")
+  session     InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, sequence])
+  @@index([sessionId])
+  @@map("interview_questions")
 }
 
 model ResumeAnalysis {
