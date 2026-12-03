@@ -10,8 +10,20 @@ dotenv.config();
 
 const app = express();
 
+const allowedFrontendOrigins = new Set(
+  [process.env.FRONTEND_URL, process.env.FRONTEND_URLS]
+    .filter(Boolean)
+    .flatMap((value) => value.split(","))
+    .map((origin) => origin.trim().replace(/\/$/, ""))
+    .filter(Boolean)
+);
+const vercelPreviewOrigin = /^https:\/\/ai-career-assistant-[a-z0-9-]+-abhay-pratap-ranas-projects\.vercel\.app$/i;
+
 app.use(cors({
-  origin: process.env.FRONTEND_URL || "http://localhost:3000",
+  origin(origin, callback) {
+    const normalizedOrigin = origin?.replace(/\/$/, "");
+    callback(null, !origin || allowedFrontendOrigins.has(normalizedOrigin) || vercelPreviewOrigin.test(normalizedOrigin));
+  },
   credentials: true,
 }));
 
